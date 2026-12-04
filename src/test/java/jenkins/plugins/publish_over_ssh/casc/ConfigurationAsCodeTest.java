@@ -24,14 +24,18 @@
 
 package jenkins.plugins.publish_over_ssh.casc;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import hudson.util.Secret;
 import io.jenkins.plugins.casc.ConfigurationAsCode;
+import io.jenkins.plugins.casc.ConfiguratorException;
 import io.jenkins.plugins.casc.misc.ConfiguredWithCode;
 import io.jenkins.plugins.casc.misc.JenkinsConfiguredWithCodeRule;
 import io.jenkins.plugins.casc.misc.junit.jupiter.WithJenkinsConfiguredWithCode;
@@ -45,7 +49,9 @@ import jenkins.plugins.publish_over_ssh.descriptor.BapSshPublisherPluginDescript
 import jenkins.plugins.publish_over_ssh.options.SshOverrideDefaults;
 import jenkins.plugins.publish_over_ssh.options.SshOverrideTransferDefaults;
 import jenkins.plugins.publish_over_ssh.options.SshPluginDefaults;
+import jenkins.plugins.publish_over_ssh.options.SshTransferOptions;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.junit.jupiter.api.Test;
 
 @WithJenkinsConfiguredWithCode
@@ -62,8 +68,89 @@ class ConfigurationAsCodeTest {
     void shouldImportMinimalConfigurationWithPluginDefaults(JenkinsConfiguredWithCodeRule rule) {
         BapSshPublisherPluginDescriptor d = rule.jenkins.getDescriptorByType(BapSshPublisherPlugin.Descriptor.class);
         assertEquals(1, d.getHostConfigurations().size());
-        assertEquals("only-host", d.getHostConfigurations().get(0).getName());
+        BapSshHostConfiguration host = d.getHostConfigurations().get(0);
+        assertEquals("only-host", host.getName());
         assertInstanceOf(SshPluginDefaults.class, d.getDefaults());
+
+        // omitted port and timeout take the UI defaults, not the 0 that JCasC supplies for a missing primitive
+        assertEquals(BapSshHostConfiguration.DEFAULT_PORT, host.getPort());
+        assertEquals(BapSshHostConfiguration.DEFAULT_TIMEOUT, host.getTimeout());
+        // hosts-only YAML on a fresh controller still gives every host a common configuration to read its key from
+        assertNotNull(d.getCommonConfig());
+        assertSame(d.getCommonConfig(), host.getCommonConfig());
+        // an omitted proxy password is an empty Secret, as it is when the host is saved from the UI
+        assertEquals("", host.getSecretProxyPassword().getPlainText());
+        assertDoesNotThrow(host::hashCode);
+    }
+
+    @Test
+    @ConfiguredWithCode("partial.yml")
+    void shouldKeepExplicitZeroTimeout(JenkinsConfiguredWithCodeRule rule) {
+        BapSshPublisherPluginDescriptor d = rule.jenkins.getDescriptorByType(BapSshPublisherPlugin.Descriptor.class);
+        BapSshHostConfiguration host = d.getConfiguration("no-timeout-host");
+        assertEquals(2222, host.getPort());
+        assertEquals(0, host.getTimeout());
+    }
+
+    @Test
+    @ConfiguredWithCode("partial.yml")
+    void shouldFallBackToPluginDefaultsForOmittedOverrideGroups(JenkinsConfiguredWithCodeRule rule) throws Exception {
+        BapSshPublisherPluginDescriptor d = rule.jenkins.getDescriptorByType(BapSshPublisherPlugin.Descriptor.class);
+        SshOverrideDefaults defaults = assertInstanceOf(SshOverrideDefaults.class, d.getDefaults());
+
+        // the four omitted groups serve the plugin defaults to the job configuration forms
+        SshPluginDefaults pluginDefaults = new SshPluginDefaults();
+        assertSame(pluginDefaults.getInstanceConfig(), defaults.getInstanceConfig());
+        assertSame(pluginDefaults.getParamPublish(), defaults.getParamPublish());
+        assertSame(pluginDefaults.getPublisher(), defaults.getPublisher());
+        assertSame(pluginDefaults.getPublisherLabel(), defaults.getPublisherLabel());
+
+        // the fallback is not written back: only the groups that were set are exported
+        String exported = rule.exportToString(true);
+        assertTrue(exported.contains("overrideRetry:"));
+        assertTrue(exported.contains("overrideTransfer:"));
+        assertFalse(exported.contains("overrideInstanceConfig:"));
+        assertFalse(exported.contains("overrideParamPublish:"));
+        assertFalse(exported.contains("overridePublisher:"));
+        assertFalse(exported.contains("overridePublisherLabel:"));
+    }
+
+    @Test
+    @ConfiguredWithCode("partial.yml")
+    void shouldFallBackToPluginDefaultsForOmittedFieldsOfAnOverrideGroup(JenkinsConfiguredWithCodeRule rule) {
+        BapSshPublisherPluginDescriptor d = rule.jenkins.getDescriptorByType(BapSshPublisherPlugin.Descriptor.class);
+        SshOverrideDefaults defaults = assertInstanceOf(SshOverrideDefaults.class, d.getDefaults());
+        SshPluginDefaults pluginDefaults = new SshPluginDefaults();
+
+        // the fields set in the YAML are used as given
+        assertEquals(4, defaults.getRetry().getRetries());
+        assertEquals("target/*.jar", defaults.getTransfer().getSourceFiles());
+
+        // the omitted fields whose plugin default is not 0 or null keep that default
+        assertEquals(pluginDefaults.getRetry().getRetryDelay(), defaults.getRetry().getRetryDelay());
+        assertEquals(SshTransferOptions.DEFAULT_EXEC_TIMEOUT, defaults.getTransfer().getExecTimeout());
+        assertEquals(pluginDefaults.getTransfer().getPatternSeparator(), defaults.getTransfer().getPatternSeparator());
+    }
+
+    @Test
+    @ConfiguredWithCode("minimal.yml")
+    void shouldRejectHostWithoutNameAndKeepCurrentConfiguration(JenkinsConfiguredWithCodeRule rule) throws Exception {
+        Path file = Files.createTempFile(rule.jenkins.getRootDir().toPath(), "ssh-casc-unnamed-", ".yml");
+        Files.writeString(file, String.join("\n",
+                "unclassified:",
+                "  sshPublisher:",
+                "    hostConfigurations:",
+                "      - hostname: \"unnamed.example.test\"",
+                "        username: \"jenkins\"",
+                ""));
+
+        ConfiguratorException rejected = assertThrows(
+                ConfiguratorException.class, () -> ConfigurationAsCode.get().configure(file.toString()));
+        assertTrue(ExceptionUtils.getRootCauseMessage(rejected).contains("requires a name"));
+
+        BapSshPublisherPluginDescriptor d = rule.jenkins.getDescriptorByType(BapSshPublisherPlugin.Descriptor.class);
+        assertEquals(1, d.getHostConfigurations().size());
+        assertEquals("only-host", d.getHostConfigurations().get(0).getName());
     }
 
     @Test

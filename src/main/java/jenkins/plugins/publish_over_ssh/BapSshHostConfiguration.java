@@ -109,7 +109,8 @@ public class BapSshHostConfiguration extends BPHostConfiguration<BapSshClient, B
         this.proxyPort = proxyPort;
         this.proxyUser = proxyUser;
         this.proxyType = proxyType;
-        this.secretProxyPassword = secretProxyPassword;
+        // JCasC passes null when the YAML omits the attribute; the proxy and hashCode code expect a Secret
+        this.secretProxyPassword = secretProxyPassword == null ? Secret.fromString("") : secretProxyPassword;
     }
 
     /**

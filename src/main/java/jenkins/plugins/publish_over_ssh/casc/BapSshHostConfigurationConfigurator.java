@@ -25,11 +25,16 @@
 package jenkins.plugins.publish_over_ssh.casc;
 
 import hudson.Extension;
+import io.jenkins.plugins.casc.ConfigurationContext;
+import io.jenkins.plugins.casc.ConfiguratorException;
 import io.jenkins.plugins.casc.impl.configurators.DataBoundConfigurator;
+import io.jenkins.plugins.casc.model.CNode;
+import io.jenkins.plugins.casc.model.Mapping;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
 import jenkins.plugins.publish_over_ssh.BapSshHostConfiguration;
+import org.apache.commons.lang3.StringUtils;
 import org.kohsuke.accmod.Restricted;
 import org.kohsuke.accmod.restrictions.NoExternalUse;
 
@@ -37,6 +42,7 @@ import org.kohsuke.accmod.restrictions.NoExternalUse;
  * JCasC configurator for {@link BapSshHostConfiguration}. Hides attributes that are public API but must not be part
  * of the YAML model: {@code commonConfig} (injected by the plugin descriptor, would otherwise be exported under
  * every host) and the deprecated plaintext {@code proxyPassword} accessor pair (use {@code secretProxyPassword}).
+ * Also gives an omitted {@code port} or {@code timeout} the same default as the UI, and rejects a host without a name.
  */
 @Extension(optional = true)
 @Restricted(NoExternalUse.class)
@@ -49,5 +55,31 @@ public class BapSshHostConfigurationConfigurator extends DataBoundConfigurator<B
     @Override
     protected Set<String> exclusions() {
         return new HashSet<>(Arrays.asList("commonConfig", "proxyPassword"));
+    }
+
+    /**
+     * Gives an omitted {@code port} or {@code timeout} the UI default. Both are primitive constructor parameters, for
+     * which JCasC otherwise supplies 0: an unusable port and no connection timeout.
+     */
+    @Override
+    protected BapSshHostConfiguration instance(final Mapping mapping, final ConfigurationContext context)
+            throws ConfiguratorException {
+        Mapping withDefaults = OmittedAttributes.withDefault(mapping, "port", BapSshHostConfiguration.DEFAULT_PORT);
+        withDefaults = OmittedAttributes.withDefault(withDefaults, "timeout", BapSshHostConfiguration.DEFAULT_TIMEOUT);
+        return super.instance(withDefaults, context);
+    }
+
+    /**
+     * Rejects a host without a name. The plugin descriptor sorts and looks hosts up by name, so a single unnamed host
+     * would break the configuration pages and publishing for every host.
+     */
+    @Override
+    public BapSshHostConfiguration configure(final CNode config, final ConfigurationContext context)
+            throws ConfiguratorException {
+        final BapSshHostConfiguration hostConfig = super.configure(config, context);
+        if (StringUtils.isBlank(hostConfig.getName())) {
+            throw new ConfiguratorException(this, "Every sshPublisher host configuration requires a name");
+        }
+        return hostConfig;
     }
 }

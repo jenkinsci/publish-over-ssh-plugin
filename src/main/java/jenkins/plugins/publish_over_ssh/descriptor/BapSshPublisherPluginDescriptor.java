@@ -146,10 +146,22 @@ public class BapSshPublisherPluginDescriptor extends BuildStepDescriptor<Publish
     public void setHostConfigurations(final List<BapSshHostConfiguration> hostConfigurations) {
         final List<BapSshHostConfiguration> newConfigurations =
                 hostConfigurations == null ? new ArrayList<>() : new ArrayList<>(hostConfigurations);
+        ensureCommonConfig();
         for (BapSshHostConfiguration hostConfig : newConfigurations) {
             hostConfig.setCommonConfig(commonConfig);
         }
         this.hostConfigurations.replaceBy(newConfigurations);
+    }
+
+    /**
+     * Creates an empty common configuration if none has been set yet, as on a controller where the plugin was never
+     * configured. A host that does not override the key reads its credentials from the common configuration, so a
+     * host must never be given {@code null}.
+     */
+    private void ensureCommonConfig() {
+        if (commonConfig == null) {
+            setCommonConfig(new BapSshCommonConfiguration("", "", "", false));
+        }
     }
 
     /**
@@ -158,6 +170,7 @@ public class BapSshPublisherPluginDescriptor extends BuildStepDescriptor<Publish
      * @param configuration Host Configuration to add. The common configuration will be automatically set.
      */
     public void addHostConfiguration(final BapSshHostConfiguration configuration) {
+        ensureCommonConfig();
         configuration.setCommonConfig(commonConfig);
         hostConfigurations.add(configuration);
     }

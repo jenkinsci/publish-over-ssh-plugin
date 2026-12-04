@@ -1,0 +1,15 @@
+unclassified:
+  sshPublisher:
+    hostConfigurations:
+      - name: "no-timeout-host"
+        hostname: "no-timeout.example.test"
+        username: "jenkins"
+        remoteRootDir: ""
+        port: 2222
+        timeout: 0
+    defaults:
+      overrideDefaults:
+        overrideRetry:
+          retries: 4
+        overrideTransfer:
+          sourceFiles: "target/*.jar"
