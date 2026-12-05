@@ -35,10 +35,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import hudson.util.Secret;
 import io.jenkins.plugins.casc.ConfigurationAsCode;
+import io.jenkins.plugins.casc.ConfigurationContext;
+import io.jenkins.plugins.casc.Configurator;
 import io.jenkins.plugins.casc.ConfiguratorException;
+import io.jenkins.plugins.casc.ConfiguratorRegistry;
 import io.jenkins.plugins.casc.misc.ConfiguredWithCode;
 import io.jenkins.plugins.casc.misc.JenkinsConfiguredWithCodeRule;
 import io.jenkins.plugins.casc.misc.junit.jupiter.WithJenkinsConfiguredWithCode;
+import io.jenkins.plugins.casc.model.Mapping;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -134,9 +138,12 @@ class ConfigurationAsCodeTest {
 
     @Test
     @ConfiguredWithCode("minimal.yml")
-    void shouldRejectHostWithoutNameAndKeepCurrentConfiguration(JenkinsConfiguredWithCodeRule rule) throws Exception {
+    void shouldRejectHostWithoutNameBeforeApplyingAnything(JenkinsConfiguredWithCodeRule rule) throws Exception {
+        String systemMessage = rule.jenkins.getSystemMessage();
         Path file = Files.createTempFile(rule.jenkins.getRootDir().toPath(), "ssh-casc-unnamed-", ".yml");
         Files.writeString(file, String.join("\n",
+                "jenkins:",
+                "  systemMessage: \"applied before sshPublisher\"",
                 "unclassified:",
                 "  sshPublisher:",
                 "    hostConfigurations:",
@@ -148,9 +155,32 @@ class ConfigurationAsCodeTest {
                 ConfiguratorException.class, () -> ConfigurationAsCode.get().configure(file.toString()));
         assertTrue(ExceptionUtils.getRootCauseMessage(rejected).contains("requires a name"));
 
+        // the dry run before every apply rejects the file, so JCasC does not apply the section before sshPublisher
+        assertEquals(systemMessage, rule.jenkins.getSystemMessage());
         BapSshPublisherPluginDescriptor d = rule.jenkins.getDescriptorByType(BapSshPublisherPlugin.Descriptor.class);
         assertEquals(1, d.getHostConfigurations().size());
         assertEquals("only-host", d.getHostConfigurations().get(0).getName());
+    }
+
+    @Test
+    @ConfiguredWithCode("minimal.yml")
+    void shouldRejectHostWithoutNameInDryRun(JenkinsConfiguredWithCodeRule rule) {
+        ConfigurationContext context = new ConfigurationContext(ConfiguratorRegistry.get());
+        Configurator<BapSshHostConfiguration> configurator = context.lookupOrFail(BapSshHostConfiguration.class);
+        Mapping unnamed = new Mapping();
+        unnamed.put("hostname", "unnamed.example.test");
+        Mapping blank = new Mapping();
+        blank.put("name", "  ");
+        blank.put("hostname", "blank.example.test");
+        Mapping named = new Mapping();
+        named.put("name", "named-host");
+        named.put("hostname", "named.example.test");
+
+        assertTrue(assertThrows(ConfiguratorException.class, () -> configurator.check(unnamed, context))
+                .getMessage().contains("requires a name"));
+        assertTrue(assertThrows(ConfiguratorException.class, () -> configurator.check(blank, context))
+                .getMessage().contains("requires a name"));
+        assertDoesNotThrow(() -> configurator.check(named, context));
     }
 
     @Test

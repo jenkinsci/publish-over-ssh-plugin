@@ -69,14 +69,29 @@ public class BapSshHostConfigurationConfigurator extends DataBoundConfigurator<B
         return super.instance(withDefaults, context);
     }
 
+    @Override
+    public BapSshHostConfiguration configure(final CNode config, final ConfigurationContext context)
+            throws ConfiguratorException {
+        return requireName(super.configure(config, context));
+    }
+
+    /**
+     * Validates the host in the dry run too. JCasC dry-runs a file before it applies any of it, and the inherited
+     * {@code check} does not go through {@link #configure(CNode, ConfigurationContext)}. Without this override an
+     * unnamed host would pass the dry run, and the apply would fail after JCasC had changed earlier sections.
+     */
+    @Override
+    public BapSshHostConfiguration check(final CNode config, final ConfigurationContext context)
+            throws ConfiguratorException {
+        return requireName(super.check(config, context));
+    }
+
     /**
      * Rejects a host without a name. The plugin descriptor sorts and looks hosts up by name, so a single unnamed host
      * would break the configuration pages and publishing for every host.
      */
-    @Override
-    public BapSshHostConfiguration configure(final CNode config, final ConfigurationContext context)
+    private BapSshHostConfiguration requireName(final BapSshHostConfiguration hostConfig)
             throws ConfiguratorException {
-        final BapSshHostConfiguration hostConfig = super.configure(config, context);
         if (StringUtils.isBlank(hostConfig.getName())) {
             throw new ConfiguratorException(this, "Every sshPublisher host configuration requires a name");
         }
