@@ -29,6 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -117,6 +118,32 @@ class ConfigurationAsCodeTest {
         assertFalse(exported.contains("overrideParamPublish:"));
         assertFalse(exported.contains("overridePublisher:"));
         assertFalse(exported.contains("overridePublisherLabel:"));
+    }
+
+    @Test
+    @ConfiguredWithCode("retry-only.yml")
+    void shouldServePluginDefaultsToJobFormsWhenOnlyRetryIsOverridden(JenkinsConfiguredWithCodeRule rule) {
+        BapSshPublisherPluginDescriptor d = rule.jenkins.getDescriptorByType(BapSshPublisherPlugin.Descriptor.class);
+        SshOverrideDefaults defaults = assertInstanceOf(SshOverrideDefaults.class, d.getDefaults());
+        SshPluginDefaults pluginDefaults = new SshPluginDefaults();
+
+        assertEquals(4, defaults.getRetry().getRetries());
+
+        // the five omitted groups stay unset, so they are not exported
+        assertNull(defaults.getOverrideInstanceConfig());
+        assertNull(defaults.getOverrideParamPublish());
+        assertNull(defaults.getOverridePublisher());
+        assertNull(defaults.getOverridePublisherLabel());
+        assertNull(defaults.getOverrideTransfer());
+
+        // the job configuration forms read these getters, for example defaults.transfer.execTimeout
+        assertSame(pluginDefaults.getInstanceConfig(), defaults.getInstanceConfig());
+        assertSame(pluginDefaults.getParamPublish(), defaults.getParamPublish());
+        assertSame(pluginDefaults.getPublisher(), defaults.getPublisher());
+        assertSame(pluginDefaults.getPublisherLabel(), defaults.getPublisherLabel());
+        assertSame(pluginDefaults.getTransfer(), defaults.getTransfer());
+        assertEquals(SshTransferOptions.DEFAULT_EXEC_TIMEOUT, defaults.getTransfer().getExecTimeout());
+        assertEquals(pluginDefaults.getTransfer().getPatternSeparator(), defaults.getTransfer().getPatternSeparator());
     }
 
     @Test
