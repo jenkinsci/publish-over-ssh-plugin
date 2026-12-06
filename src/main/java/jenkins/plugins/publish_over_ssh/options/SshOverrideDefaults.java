@@ -32,9 +32,12 @@ import jenkins.plugins.publish_over.options.PublisherLabelOptions;
 import jenkins.plugins.publish_over.options.PublisherOptions;
 import jenkins.plugins.publish_over.options.RetryOptions;
 import jenkins.plugins.publish_over.view_defaults.manage_jenkins.Messages;
+import org.jenkinsci.Symbol;
 import org.kohsuke.stapler.DataBoundConstructor;
 
 public class SshOverrideDefaults extends SshDefaults {
+
+    private static final SshPluginDefaults PLUGIN_DEFAULTS = new SshPluginDefaults();
 
     private final SshOverrideInstanceConfigDefaults overrideInstanceConfig;
     private final SshOverrideParamPublishDefaults overrideParamPublish;
@@ -83,34 +86,35 @@ public class SshOverrideDefaults extends SshDefaults {
         return overrideTransfer;
     }
 
+    // The getters below are what the job configuration forms read. A group that was not overridden serves the plugin
+    // defaults: the global configuration form always submits all six groups, but JCasC and code may leave some out.
     public InstanceConfigOptions getInstanceConfig() {
-        return overrideInstanceConfig;
+        return overrideInstanceConfig == null ? PLUGIN_DEFAULTS.getInstanceConfig() : overrideInstanceConfig;
     }
 
     public ParamPublishOptions getParamPublish() {
-        return overrideParamPublish;
+        return overrideParamPublish == null ? PLUGIN_DEFAULTS.getParamPublish() : overrideParamPublish;
     }
 
     public PublisherOptions getPublisher() {
-        return overridePublisher;
+        return overridePublisher == null ? PLUGIN_DEFAULTS.getPublisher() : overridePublisher;
     }
 
     public PublisherLabelOptions getPublisherLabel() {
-        return overridePublisherLabel;
+        return overridePublisherLabel == null ? PLUGIN_DEFAULTS.getPublisherLabel() : overridePublisherLabel;
     }
 
     public RetryOptions getRetry() {
-        return overrideRetry;
+        return overrideRetry == null ? PLUGIN_DEFAULTS.getRetry() : overrideRetry;
     }
 
     public SshTransferOptions getTransfer() {
-        return overrideTransfer;
+        return overrideTransfer == null ? PLUGIN_DEFAULTS.getTransfer() : overrideTransfer;
     }
 
     @Extension
+    @Symbol("overrideDefaults")
     public static class SshOverrideDefaultsDescriptor extends SshDefaultsDescriptor {
-
-        private static final SshPluginDefaults PLUGIN_DEFAULTS = new SshPluginDefaults();
 
         @SuppressRestrictedWarnings(jenkins.plugins.publish_over.view_defaults.manage_jenkins.Messages.class)
         @Override
