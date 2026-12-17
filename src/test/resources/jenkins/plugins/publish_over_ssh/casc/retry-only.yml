@@ -1,0 +1,11 @@
+unclassified:
+  sshPublisher:
+    hostConfigurations:
+      - name: "retry-only-host"
+        hostname: "retry-only.example.test"
+        username: "jenkins"
+        remoteRootDir: ""
+    defaults:
+      overrideDefaults:
+        overrideRetry:
+          retries: 4
