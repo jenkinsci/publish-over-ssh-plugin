@@ -39,7 +39,6 @@ public class SshOverridePublisherDefaults implements PublisherOptions, Describab
     private final boolean useWorkspaceInPromotion;
     private final boolean usePromotionTimestamp;
     private final boolean verbose;
-    private final Jenkins j = Jenkins.getInstanceOrNull();
 
     @DataBoundConstructor
     public SshOverridePublisherDefaults(final String configName, final boolean useWorkspaceInPromotion, final boolean usePromotionTimestamp,
@@ -67,12 +66,7 @@ public class SshOverridePublisherDefaults implements PublisherOptions, Describab
     }
 
     public SshOverridePublisherDefaultsDescriptor getDescriptor() {
-        if(j != null) {
-            return j.getDescriptorByType(SshOverridePublisherDefaultsDescriptor.class);
-        }
-        else {
-            throw new NullPointerException("Jenkins is not ready on going to be offline...");
-        }
+        return Jenkins.get().getDescriptorByType(SshOverridePublisherDefaultsDescriptor.class);
     }
 
     @Extension
